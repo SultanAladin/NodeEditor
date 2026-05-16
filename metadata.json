@@ -1,0 +1,6 @@
+{
+  "name": "Node Flow Editor",
+  "description": "A node-based editor with a dark theme where users can drag nodes, connect pins, and delete elements.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
