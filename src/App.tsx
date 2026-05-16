@@ -14,10 +14,10 @@ import {
   NodeChange,
   EdgeChange,
 } from '@xyflow/react';
-import { Database, FileText, Globe, Box, Settings, Sparkles, GitMerge, Calculator, Layers } from 'lucide-react';
+import { Database, FileText, Globe, Box, Settings, Sparkles, GitMerge, Calculator, Layers, MousePointer2 } from 'lucide-react';
 import CustomNode, { CustomNodeData } from './components/CustomNode';
 import MathNode from './components/MathNode';
-import { TopBar, Sidebar, ProgressIndicator, PropertiesPanel, CustomControls } from './components/Toolbar';
+import { TopBar, ProgressIndicator, CustomControls } from './components/Toolbar';
 import { Viewport } from './components/Viewport';
 import { ContextMenu } from './components/ContextMenu';
 import { Columns, PanelLeft, PanelRight } from 'lucide-react';
@@ -34,12 +34,11 @@ export default function App() {
   const [nodes, setNodes] = useNodesState<Node<CustomNodeData>>([]);
   const [edges, setEdges] = useEdgesState<Edge>([]);
   const [rfInstance, setRfInstance] = useState<any>(null);
-  const [menu, setMenu] = useState<{ x: number, y: number } | null>(null);
+  const [menu, setMenu] = useState<{ x: number, y: number, connectionContext?: { nodeId: string, handleId: string, handleType: string, pinType: string } } | null>(null);
   const [nodeMenu, setNodeMenu] = useState<{ x: number, y: number, nodeId: string } | null>(null);
   const [isCanvasLocked, setIsCanvasLocked] = useState(false);
   const [viewportSide, setViewportSide] = useState<'hidden' | 'left' | 'right'>('right');
-  const [isToolbarVisible, setIsToolbarVisible] = useState(false);
-  const [isControlsVisible, setIsControlsVisible] = useState(true);
+  const [isControlsVisible, setIsControlsVisible] = useState(false);
 
   const generateNodeId = () => `node_${idCounter++}`;
   const generatePinId = () => `pin_${Math.random().toString(36).substr(2, 9)}`;
@@ -67,6 +66,20 @@ export default function App() {
       }
       return n;
     }));
+    
+    if (dataToUpdate.status === 'building') {
+      setTimeout(() => {
+        setNodes((nds) => nds.map((n) => {
+          if (n.id === nodeId) {
+            return {
+              ...n,
+              data: { ...n.data, status: 'built', progress: 100 }
+            };
+          }
+          return n;
+        }));
+      }, 500); // simulate 500ms build
+    }
   };
 
   // Start with one default node
@@ -179,11 +192,15 @@ export default function App() {
     setEdges((eds) => eds.filter((e) => e.source !== nodeId && e.target !== nodeId));
   };
 
-  const handleAddNode = (item: { id: string; label: string; desc: string }, category: string, screenPos?: { x: number, y: number }) => {
+  const handleAddNode = (item: { id: string; label: string; desc: string; outType?: string; inTypes?: string[] }, category: string, screenPos?: { x: number, y: number }) => {
     let IconComponent = Box;
     let colorBg = 'bg-gray-500/20 text-gray-400';
     
     switch (category) {
+      case 'input':
+        IconComponent = MousePointer2;
+        colorBg = 'bg-indigo-500/20 text-indigo-400';
+        break;
       case 'generator':
         IconComponent = Sparkles;
         colorBg = 'bg-yellow-500/20 text-yellow-400';
@@ -215,18 +232,36 @@ export default function App() {
       position = rfInstance.screenToFlowPosition({ x: screenPos.x, y: screenPos.y });
     }
 
-    const isMath = item.id.startsWith('math_');
-    const isTex = item.id.startsWith('tex_');
+    const isMath = item.id.startsWith('math_') || item.id.startsWith('input_');
     
-    let defaultInputs = [{ id: generatePinId(), label: 'Default In' }];
-    if (['math_add', 'math_sub', 'math_mult', 'math_div'].includes(item.id)) {
-      defaultInputs = [{ id: generatePinId(), label: 'A' }, { id: generatePinId(), label: 'B' }];
-    } else if (item.id === 'math_clamp') {
-      defaultInputs = [{ id: generatePinId(), label: 'Value' }, { id: generatePinId(), label: 'Min' }, { id: generatePinId(), label: 'Max' }];
-    } else if (['math_sine', 'math_cos', 'math_log'].includes(item.id)) {
-      defaultInputs = [{ id: generatePinId(), label: 'Value' }];
-    } else if (item.id === 'tex_blend') {
-      defaultInputs = [{ id: generatePinId(), label: 'Tex A' }, { id: generatePinId(), label: 'Tex B' }, { id: generatePinId(), label: 'Mask' }];
+    let defaultInputs: any[] = [];
+    if (item.inTypes) {
+      // Create inputs based on inTypes list
+      defaultInputs = item.inTypes.map((t, idx) => ({
+         id: generatePinId(), 
+         label: `In ${idx + 1}`, 
+         type: t
+      }));
+      // Overrides for specific labels
+      if (['math_add', 'math_sub', 'math_mult', 'math_div'].includes(item.id)) {
+        defaultInputs[0].label = 'A';
+        defaultInputs[1].label = 'B';
+      } else if (item.id === 'math_clamp') {
+        defaultInputs[0].label = 'Value';
+        defaultInputs[1].label = 'Min';
+        defaultInputs[2].label = 'Max';
+      } else if (['math_sine', 'math_cos', 'math_log'].includes(item.id)) {
+        defaultInputs[0].label = 'Value';
+      } else if (item.id === 'tex_blend') {
+        defaultInputs[0].label = 'Tex A';
+        defaultInputs[1].label = 'Tex B';
+        defaultInputs[2].label = 'Mask';
+      } else if (['gen_simplex', 'gen_perlin', 'gen_value', 'gen_multifractal', 'gen_cellular'].includes(item.id)) {
+        const labels = ['Scale', 'Octaves', 'Persistence', 'Lacunarity', 'Seed'];
+        labels.forEach((l, i) => { if (defaultInputs[i]) defaultInputs[i].label = l; });
+      } else if (item.id === 'gen_white') {
+        defaultInputs[0].label = 'Seed';
+      }
     }
 
     const newNode: Node<CustomNodeData> = {
@@ -241,7 +276,7 @@ export default function App() {
         icon: <IconComponent size={16} />,
         iconBg: colorBg,
         inputs: defaultInputs,
-        outputs: [{ id: generatePinId(), label: 'Out' }],
+        outputs: [{ id: generatePinId(), label: 'Out', type: item.outType || 'any' }],
         isLocked: false,
         onAddInput: (id: string) => addInput(id),
         onRemoveInput: (id: string, pinId: string) => removeInput(id, pinId),
@@ -254,7 +289,76 @@ export default function App() {
     };
     
     setNodes((nds) => [...nds, newNode]);
+    return newNode;
   };
+
+  const isValidConnection = useCallback(
+    (connection: Connection) => {
+      const sourceNode = nodes.find((n) => n.id === connection.source);
+      const targetNode = nodes.find((n) => n.id === connection.target);
+
+      if (!sourceNode || !targetNode) return false;
+
+      const sourcePin = sourceNode.data.outputs.find((p: any) => p.id === connection.sourceHandle);
+      const targetPin = targetNode.data.inputs.find((p: any) => p.id === connection.targetHandle);
+
+      if (!sourcePin || !targetPin) return false;
+      
+      const sType = sourcePin.type || 'any';
+      const tType = targetPin.type || 'any';
+
+      if (sType === 'any' || tType === 'any') return true;
+      return sType === tType;
+    },
+    [nodes]
+  );
+  
+  const connectingNodeId = useRef<string | null>(null);
+  const connectingHandleId = useRef<string | null>(null);
+  const connectingHandleType = useRef<string | null>(null);
+  const connectingPinType = useRef<string | null>(null);
+
+  const onConnectStart = useCallback((_: any, { nodeId, handleId, handleType }: any) => {
+    connectingNodeId.current = nodeId;
+    connectingHandleId.current = handleId;
+    connectingHandleType.current = handleType;
+    
+    setNodes(nds => {
+      const node = nds.find(n => n.id === nodeId);
+      if (node) {
+        const pins = handleType === 'source' ? node.data.outputs : node.data.inputs;
+        const pin = pins.find(p => p.id === handleId);
+        connectingPinType.current = pin?.type || 'any';
+      }
+      return nds;
+    });
+  }, []);
+
+  const onConnectEnd = useCallback(
+    (event: any) => {
+      if (!connectingNodeId.current) return;
+
+      const targetIsPane = event.target.classList.contains('react-flow__pane');
+
+      if (targetIsPane && rfInstance) {
+        const { clientX, clientY } = 'clientX' in event ? event : event.touches[0];
+        
+        // Open connection menu here!
+        setMenu({
+            x: clientX,
+            y: clientY,
+            connectionContext: {
+                nodeId: connectingNodeId.current,
+                handleId: connectingHandleId.current!,
+                handleType: connectingHandleType.current!,
+                pinType: connectingPinType.current!
+            }
+        });
+      }
+      connectingNodeId.current = null;
+    },
+    [rfInstance]
+  );
 
   const selectedNodes = nodes.filter((n) => n.selected);
   const selectedNode = selectedNodes.length > 0 ? selectedNodes[0] : null;
@@ -267,8 +371,36 @@ export default function App() {
           <div className="absolute inset-0 z-40" onClick={() => setMenu(null)} onContextMenu={(e) => { e.preventDefault(); setMenu(null); }} />
           <ContextMenu 
             x={menu.x} 
-            y={menu.y} 
-            onAddNode={(item, cat) => handleAddNode(item, cat, menu)} 
+            y={menu.y}
+            connectionContext={menu.connectionContext}
+            onAddNode={(item, cat) => {
+              const newNode = handleAddNode(item, cat, menu);
+              if (menu.connectionContext) {
+                const { nodeId, handleId, handleType } = menu.connectionContext;
+                if (handleType === 'source' && newNode.data.inputs.length > 0) {
+                  setEdges((eds) => addEdge({
+                    id: `e-${nodeId}-${newNode.id}`,
+                    source: nodeId,
+                    sourceHandle: handleId,
+                    target: newNode.id,
+                    targetHandle: newNode.data.inputs[0].id,
+                    type: 'smoothstep',
+                    animated: false
+                  }, eds));
+                } else if (handleType === 'target' && newNode.data.outputs.length > 0) {
+                  setEdges((eds) => addEdge({
+                    id: `e-${newNode.id}-${nodeId}`,
+                    source: newNode.id,
+                    sourceHandle: newNode.data.outputs[0].id,
+                    target: nodeId,
+                    targetHandle: handleId,
+                    type: 'smoothstep',
+                    animated: false
+                  }, eds));
+                }
+              }
+              setMenu(null);
+            }} 
             onClose={() => setMenu(null)} 
           />
         </>
@@ -299,7 +431,7 @@ export default function App() {
       <div className="absolute inset-0 flex flex-row w-full h-full">
         {viewportSide === 'left' && (
           <div className="w-1/2 h-full bg-[#0A0A0B] border-r border-[#2c2c30] flex flex-col justify-center items-center z-10 text-gray-400 relative">
-             <Viewport />
+             <Viewport selectedNode={selectedNode} nodes={nodes} edges={edges} />
           </div>
         )}
         <div className={cn("h-full relative flex flex-row overflow-hidden", viewportSide === 'hidden' ? "w-full" : "w-1/2")}>
@@ -307,13 +439,10 @@ export default function App() {
             <TopBar 
               viewportSide={viewportSide} 
               setViewportSide={setViewportSide}
-              isToolbarVisible={isToolbarVisible}
-              setIsToolbarVisible={setIsToolbarVisible}
               isControlsVisible={isControlsVisible}
               setIsControlsVisible={setIsControlsVisible}
               exportNodes={nodes.filter(n => n.data?.isExported)}
             />
-            {isToolbarVisible && <Sidebar onAddNode={handleAddNode} />}
             <ProgressIndicator selectedNode={selectedNode} />
             <ReactFlowProvider>
               <ReactFlow
@@ -334,6 +463,9 @@ export default function App() {
                 onNodesChange={onNodesChange}
                 onEdgesChange={onEdgesChange}
                 onConnect={onConnect}
+                onConnectStart={onConnectStart}
+                onConnectEnd={onConnectEnd}
+                isValidConnection={isValidConnection}
                 nodeTypes={nodeTypes}
                 proOptions={{ hideAttribution: true }}
                 defaultViewport={{ x: 0, y: 0, zoom: 0.75 }}
@@ -356,11 +488,10 @@ export default function App() {
               </ReactFlow>
             </ReactFlowProvider>
           </div>
-          <PropertiesPanel selectedNode={selectedNode} />
         </div>
         {viewportSide === 'right' && (
           <div className="w-1/2 h-full bg-[#0A0A0B] border-l border-[#2c2c30] flex flex-col justify-center items-center z-10 text-gray-400 relative">
-             <Viewport />
+             <Viewport selectedNode={selectedNode} nodes={nodes} edges={edges} />
           </div>
         )}
       </div>

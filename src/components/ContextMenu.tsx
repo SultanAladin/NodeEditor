@@ -1,20 +1,62 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { ChevronRight, ChevronDown, Plus } from 'lucide-react';
+import { ChevronRight, ChevronDown, Plus, Search } from 'lucide-react';
 import { NODE_CATEGORIES } from '../lib/categories';
 
-export const ContextMenu = ({ x, y, onAddNode, onClose }: { x: number, y: number, onAddNode: (item: any, cat: string) => void, onClose: () => void }) => {
+export const ContextMenu = ({ x, y, onAddNode, onClose, connectionContext }: { x: number, y: number, onAddNode: (item: any, cat: string) => void, onClose: () => void, connectionContext?: any }) => {
   // Prevent boundary overflow
   const maxW = 256;
   const maxH = 400;
   const safeX = Math.min(x, window.innerWidth - maxW - 20);
   const safeY = Math.min(y, window.innerHeight - maxH - 20);
 
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ generator: true, math: true });
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({ input: true, generator: true, math: true });
+  const [search, setSearch] = useState('');
 
   const toggle = (id: string) => {
     setExpanded(prev => ({ ...prev, [id]: !prev[id] }));
   };
+
+  const filteredCategories = useMemo(() => {
+    let activeCategories = NODE_CATEGORIES;
+    const lowerSearch = search.toLowerCase();
+
+    // If dragged from a pin, filter to compatible nodes
+    if (connectionContext) {
+      const { handleType, pinType } = connectionContext;
+      
+      activeCategories = activeCategories.map(cat => {
+        const matchingItems = cat.items.filter(item => {
+          if (handleType === 'source') {
+            // Dragged from an output, looking for inputs
+            if (!item.inTypes || item.inTypes.length === 0) return false;
+            if (pinType === 'any') return true;
+            return item.inTypes.includes('any') || item.inTypes.includes(pinType);
+          } else {
+            // Dragged from an input, looking for outputs
+            if (!item.outType) return false;
+            if (pinType === 'any' || item.outType === 'any') return true;
+            return item.outType === pinType;
+          }
+        });
+        return matchingItems.length > 0 ? { ...cat, items: matchingItems } : null;
+      }).filter(Boolean) as typeof NODE_CATEGORIES;
+    }
+
+    if (!search.trim()) return activeCategories;
+    
+    return activeCategories.map(cat => {
+      const isCatMatch = cat.label.toLowerCase().includes(lowerSearch);
+      if (isCatMatch) return cat;
+
+      const matchingItems = cat.items.filter(item => 
+        item.label.toLowerCase().includes(lowerSearch) || 
+        item.desc.toLowerCase().includes(lowerSearch)
+      );
+      
+      return matchingItems.length > 0 ? { ...cat, items: matchingItems } : null;
+    }).filter(Boolean) as typeof NODE_CATEGORIES;
+  }, [search, connectionContext]);
 
   return (
     <div 
@@ -22,11 +64,23 @@ export const ContextMenu = ({ x, y, onAddNode, onClose }: { x: number, y: number
       style={{ top: safeY, left: safeX }}
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="p-3.5 border-b border-[#2c2c30] bg-[#1a1a1c]/50">
-         <span className="text-[11px] font-bold text-gray-400 uppercase tracking-widest ml-1">Add Node</span>
+      <div className="p-3 border-b border-[#2c2c30] bg-[#1a1a1c]/50">
+         <div className="flex items-center gap-2 px-2 py-1.5 bg-[#2c2c30]/50 rounded-xl border border-[#3c3c40]/50 focus-within:border-[#b0fab0]/50 transition-colors">
+            <Search size={14} className="text-gray-400" />
+            <input 
+              autoFocus
+              type="text" 
+              placeholder="Search nodes..." 
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="bg-transparent border-none outline-none text-xs text-gray-200 placeholder-gray-500 w-full"
+            />
+         </div>
       </div>
       <div className="overflow-y-auto flex-1 max-h-[350px] p-2 space-y-1 custom-scrollbar">
-        {NODE_CATEGORIES.map(cat => (
+        {filteredCategories.length === 0 ? (
+          <div className="p-4 text-center text-xs text-gray-500">No nodes found</div>
+        ) : filteredCategories.map(cat => (
           <div key={cat.id} className="flex flex-col">
             <button 
               onClick={() => toggle(cat.id)}
@@ -37,11 +91,11 @@ export const ContextMenu = ({ x, y, onAddNode, onClose }: { x: number, y: number
                 <span className="text-[13px] font-medium">{cat.label}</span>
               </div>
               <div className="text-gray-500">
-                {expanded[cat.id] ? <ChevronDown size={14} strokeWidth={2} /> : <ChevronRight size={14} strokeWidth={2} />}
+                {(search ? true : expanded[cat.id]) ? <ChevronDown size={14} strokeWidth={2} /> : <ChevronRight size={14} strokeWidth={2} />}
               </div>
             </button>
             <AnimatePresence>
-              {expanded[cat.id] && (
+              {(search ? true : expanded[cat.id]) && (
                 <motion.div 
                   initial={{ height: 0, opacity: 0 }}
                   animate={{ height: 'auto', opacity: 1 }}

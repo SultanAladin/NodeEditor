@@ -6,6 +6,7 @@ import { cn } from '../lib/utils';
 export type PinData = {
   id: string;
   label?: string;
+  type?: string;
 };
 
 export type CustomNodeData = {
@@ -20,6 +21,9 @@ export type CustomNodeData = {
   tooltip?: string;
   isLocked?: boolean;
   isExported?: boolean;
+  pinValues?: Record<string, string>;
+  status?: 'built' | 'building' | 'failed';
+  progress?: number;
   onAddInput?: (id: string) => void;
   onRemoveInput?: (id: string, pinId: string) => void;
   onAddOutput?: (id: string) => void;
@@ -40,10 +44,23 @@ const ActionTooltip = ({ children, text }: { children: React.ReactNode, text: st
   </div>
 );
 
+export const getPinColor = (type?: string) => {
+  switch (type) {
+    case 'float': return '!bg-[#aaaaab] !border-[#1a1a1c]';
+    case 'vec2': return '!bg-[#daaa55] !border-[#1a1a1c]';
+    case 'vec3': return '!bg-[#55da55] !border-[#1a1a1c]';
+    case 'color': return '!bg-[#a355da] !border-[#1a1a1c]';
+    case 'texture': return '!bg-[#da55a3] !border-[#1a1a1c]';
+    case 'heightmap': return '!bg-[#da5555] !border-[#1a1a1c]';
+    default: return '!bg-[#666] !border-[#1a1a1c]';
+  }
+};
+
 const CustomNode = ({ id, data, selected }: NodeProps<Node<CustomNodeData>>) => {
   const [isCollapsed, setIsCollapsed] = useState(false);
   const [isPinned, setIsPinned] = useState(false);
   const [isEditingComment, setIsEditingComment] = useState(false);
+  const [showPinValue, setShowPinValue] = useState<Record<string, boolean>>({});
 
   return (
     <div
@@ -195,15 +212,43 @@ const CustomNode = ({ id, data, selected }: NodeProps<Node<CustomNodeData>>) => 
                 type="target"
                 position={Position.Left}
                 id={pin.id}
-                className="!relative !left-[-20px] !transform-none !top-auto !w-3 !h-3 !border-[2.5px] !border-[#1a1a1c] !bg-[#666] hover:!bg-white"
+                className={cn(
+                  "!relative !left-[-20px] !transform-none !top-auto !w-3 !h-3 !border-[2.5px] hover:!bg-white",
+                  getPinColor(pin.type)
+                )}
               />
               <span className="text-[11px] font-medium text-gray-500 -ml-3">{pin.label || `In ${index + 1}`}</span>
               
-              {data.onRemoveInput && (
+              {showPinValue[pin.id] ? (
+                <input
+                  type="text"
+                  value={data.pinValues?.[pin.id] || ''}
+                  placeholder="0.0"
+                  onChange={(e) => {
+                    e.stopPropagation();
+                    const newValues = { ...(data.pinValues || {}), [pin.id]: e.target.value };
+                    data.onUpdateData?.(id, { pinValues: newValues, status: 'building' });
+                  }}
+                  onKeyDown={(e) => { e.stopPropagation(); /* prevent drag/delete */ }}
+                  onDoubleClick={(e) => {
+                    e.stopPropagation();
+                    setShowPinValue(prev => ({ ...prev, [pin.id]: false }));
+                    const newValues = { ...(data.pinValues || {}) };
+                    delete newValues[pin.id];
+                    data.onUpdateData?.(id, { pinValues: newValues, status: 'building' });
+                  }}
+                  className="ml-2 w-12 bg-[#2c2c30]/50 border border-[#444] text-[10px] text-white rounded px-1 py-0.5 outline-none focus:border-[#b0fab0]/50 transition-colors"
+                  autoFocus
+                  title="Double click to remove value"
+                />
+              ) : (
                 <button
-                  onClick={(e) => { e.stopPropagation(); data.onRemoveInput?.(id, pin.id); }}
-                  className="ml-1.5 p-0.5 text-gray-600 hover:text-red-400 opacity-0 group-hover/pin:opacity-100 transition-opacity"
-                  title="Remove Pin"
+                  onClick={(e) => { 
+                    e.stopPropagation(); 
+                    setShowPinValue(prev => ({ ...prev, [pin.id]: true })); 
+                  }}
+                  className="ml-1.5 p-0.5 text-gray-600 hover:text-[#b0fab0] opacity-0 group-hover/pin:opacity-100 transition-opacity"
+                  title="Set Value"
                 >
                   <Minus size={10} />
                 </button>
@@ -242,7 +287,10 @@ const CustomNode = ({ id, data, selected }: NodeProps<Node<CustomNodeData>>) => 
                 type="source"
                 position={Position.Right}
                 id={pin.id}
-                className="!relative !right-[-20px] !transform-none !top-auto !w-3 !h-3 !border-[2.5px] !border-[#1a1a1c] !bg-[#666] hover:!bg-white"
+                className={cn(
+                  "!relative !right-[-20px] !transform-none !top-auto !w-3 !h-3 !border-[2.5px] hover:!bg-white",
+                  getPinColor(pin.type)
+                )}
               />
             </div>
           ))}

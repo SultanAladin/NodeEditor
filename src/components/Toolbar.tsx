@@ -3,6 +3,7 @@ import { motion } from 'motion/react';
 import { Settings, MoreHorizontal, Plus, MousePointer2, Hand, ChevronRight, LayoutGrid, Play, Braces, Pause, PanelLeft, PanelRight, Layers } from 'lucide-react';
 import { cn } from '../lib/utils';
 import { NODE_CATEGORIES } from '../lib/categories';
+import { Node } from '@xyflow/react';
 
 const Tooltip = ({ children, text, side = 'right' }: { children: React.ReactNode, text: string, side?: 'right' | 'top' | 'bottom' | 'left' }) => {
   const sideClasses = {
@@ -26,12 +27,10 @@ const Tooltip = ({ children, text, side = 'right' }: { children: React.ReactNode
 
 export const TopBar = ({ 
   viewportSide, setViewportSide,
-  isToolbarVisible, setIsToolbarVisible,
   isControlsVisible, setIsControlsVisible,
   exportNodes
 }: { 
   viewportSide: 'hidden' | 'left' | 'right', setViewportSide: (side: 'hidden' | 'left' | 'right') => void,
-  isToolbarVisible: boolean, setIsToolbarVisible: (v: boolean) => void,
   isControlsVisible: boolean, setIsControlsVisible: (v: boolean) => void,
   exportNodes: any[]
 }) => {
@@ -132,15 +131,6 @@ export const TopBar = ({
                 </div>
               </button>
               <div className="h-px bg-[#3c3c40] w-full my-1" />
-              <button 
-                onClick={() => setIsToolbarVisible(!isToolbarVisible)}
-                className="w-full flex items-center justify-between px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-[#2c2c30] rounded-lg transition-colors"
-              >
-                <span>Sidebar</span>
-                <div className={cn("w-8 h-4 rounded-full transition-colors relative", isToolbarVisible ? "bg-[#b0fab0]" : "bg-[#3c3c40]")}>
-                  <div className={cn("absolute top-0.5 left-0.5 w-3 h-3 rounded-full bg-white transition-transform shadow-sm", isToolbarVisible ? "translate-x-4" : "translate-x-0")} />
-                </div>
-              </button>
               
               <button 
                 onClick={() => setIsControlsVisible(!isControlsVisible)}
@@ -159,156 +149,41 @@ export const TopBar = ({
   );
 };
 
-export const Sidebar = ({ onAddNode }: { onAddNode: (item: any, category: string) => void }) => {
-  const [openCategory, setOpenCategory] = useState<string | null>(null);
-
-  const activeCategoryData = NODE_CATEGORIES.find(c => c.id === openCategory);
-
-  return (
-    <div className="absolute left-8 top-1/2 -translate-y-1/2 flex items-start gap-4 z-20 pointer-events-none">
-      {/* Main vertical toolbar */}
-      <div className="bg-[#16161a]/80 backdrop-blur-xl border border-[#2c2c30] rounded-full p-2 flex flex-col items-center gap-2 pointer-events-auto shadow-2xl">
-        
-        {NODE_CATEGORIES.map((cat) => (
-          <Tooltip key={cat.id} text={cat.label} side="right">
-            <button
-              onClick={() => setOpenCategory(openCategory === cat.id ? null : cat.id)}
-              className={cn(
-                "group relative w-11 h-11 rounded-full flex items-center justify-center transition-all duration-300",
-                openCategory === cat.id 
-                  ? "bg-white text-black shadow-md scale-105" 
-                  : "text-gray-400 hover:text-white hover:bg-[#2c2c30] border border-transparent"
-              )}
-            >
-              <cat.icon size={18} strokeWidth={openCategory === cat.id ? 2 : 1.5} />
-            </button>
-          </Tooltip>
-        ))}
-
-        <div className="w-6 h-px bg-[#333] my-1" />
-
-        {/* Toolbar options as last item */}
-        <Tooltip text="Toolbar Options" side="right">
-          <button className="w-11 h-11 rounded-full flex items-center justify-center transition-all duration-300 text-gray-500 hover:text-white hover:bg-[#2c2c30] border border-transparent">
-            <MoreHorizontal size={18} strokeWidth={1.5} />
-          </button>
-        </Tooltip>
-      </div>
-
-      {/* Expanded Menu for specific tools */}
-      {activeCategoryData && (
-        <motion.div 
-          initial={{ opacity: 0, x: -10, scale: 0.95 }}
-          animate={{ opacity: 1, x: 0, scale: 1 }}
-          exit={{ opacity: 0, x: -10, scale: 0.95 }}
-          transition={{ type: 'spring', bounce: 0, duration: 0.3 }}
-          className="bg-[#16161a]/95 backdrop-blur-3xl border border-[#2c2c30] rounded-3xl p-4 w-64 pointer-events-auto shadow-2xl flex flex-col gap-1.5 relative mt-2"
-        >
-          <span className="text-[10px] font-bold text-gray-500 uppercase tracking-widest px-2 mb-1">{activeCategoryData.label}</span>
-          <div className="max-h-[300px] overflow-y-auto space-y-1 pr-1 custom-scrollbar flex-1">
-            {activeCategoryData.items.map(item => (
-              <button
-                key={item.id}
-                onClick={() => {
-                  onAddNode(item, activeCategoryData.id);
-                  setOpenCategory(null);
-                }}
-                className="w-full flex items-center gap-3 p-3 rounded-2xl hover:bg-[#2c2c30] transition-colors group/item text-left border border-transparent hover:border-[#3c3c40]"
-              >
-                <div className="w-9 h-9 shrink-0 rounded-xl bg-[#1c1c1e] border border-[#2c2c30] flex items-center justify-center text-gray-400 group-hover/item:text-white group-hover/item:bg-[#333] transition-all">
-                  <activeCategoryData.icon size={16} strokeWidth={1.5} />
-                </div>
-                <div className="flex flex-col min-w-0 pr-2">
-                  <span className="text-sm font-semibold text-gray-200 group-hover/item:text-white truncate">{item.label}</span>
-                  <span className="text-[10px] text-gray-500 truncate">{item.desc}</span>
-                </div>
-                <div className="ml-auto opacity-0 group-hover/item:opacity-100 text-gray-400 transition-opacity shrink-0">
-                  <Plus size={16} />
-                </div>
-              </button>
-            ))}
-          </div>
-        </motion.div>
-      )}
-    </div>
-  );
-};
-
-import { Node } from '@xyflow/react';
-
-export const PropertiesPanel = ({ selectedNode }: { selectedNode: Node | null }) => {
-  if (!selectedNode) return (
-    <div className="w-64 h-full bg-[#16161a] border-l border-[#2c2c30] p-4 flex flex-col z-20 pointer-events-auto">
-      <h3 className="text-xs font-bold text-gray-500 uppercase tracking-widest mb-4">Properties</h3>
-      <div className="text-sm text-gray-500 italic text-center py-8">No node selected</div>
-    </div>
-  );
-
-  return (
-    <div className="w-64 h-full bg-[#16161a] border-l border-[#2c2c30] p-4 flex flex-col z-20 pointer-events-auto overflow-y-auto custom-scrollbar">
-      <h3 className="text-xs font-bold text-gray-400 uppercase tracking-widest mb-4">Properties</h3>
-      
-      <div className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] text-gray-500 uppercase font-semibold">Node Name</label>
-          <input 
-            type="text" 
-            value={(selectedNode.data as any)?.title || ''} 
-            readOnly
-            className="w-full bg-[#2c2c30]/50 border border-[#3c3c40] rounded-lg px-3 py-2 text-sm text-gray-200 outline-none"
-          />
-        </div>
-
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[10px] text-gray-500 uppercase font-semibold">Type ID</label>
-          <div className="text-sm font-mono text-gray-400 bg-[#2c2c30]/30 border border-[#3c3c40]/50 rounded-lg px-3 py-2">
-            {(selectedNode.data as any)?.typeId || 'unknown'}
-          </div>
-        </div>
-
-        {(selectedNode.data as any)?.typeId === 'tex_satmap' && (
-          <div className="flex flex-col gap-1.5">
-            <label className="text-[10px] text-gray-500 uppercase font-semibold">Resolution</label>
-            <select className="w-full bg-[#2c2c30]/50 border border-[#3c3c40] rounded-lg px-3 py-2 text-sm text-gray-200 outline-none">
-              <option>1024x1024</option>
-              <option>2048x2048</option>
-              <option>4096x4096</option>
-            </select>
-          </div>
-        )}
-
-        {(selectedNode.data as any)?.typeId === 'texture' && (
-          <div className="flex flex-col gap-1.5 mt-2">
-            <label className="text-[10px] text-gray-500 uppercase font-semibold">Intensity</label>
-            <input type="range" className="w-full accent-[#b0fab0]" />
-          </div>
-        )}
-      </div>
-    </div>
-  );
-};
-
 export const ProgressIndicator = ({ selectedNode }: { selectedNode: Node | null }) => {
   if (!selectedNode) return null;
   
-  const progress = (selectedNode.id.charCodeAt(selectedNode.id.length - 1) * 7) % 80 + 20;
+  const status = (selectedNode.data as any)?.status || 'built';
+  let progress = (selectedNode.data as any)?.progress ?? 100;
+  
+  if (status === 'building') {
+    // just mock it jumping around if no real progress
+    progress = 45; 
+  } else if (status === 'built') {
+    progress = 100;
+  }
+
+  let colorClass = "bg-white";
+  let statusText = "Built";
+  if (status === 'building') {
+    colorClass = "bg-[#b0fab0]";
+    statusText = "Building...";
+  } else if (status === 'failed') {
+    colorClass = "bg-red-500";
+    statusText = "Failed";
+  }
 
   return (
-    <div className="absolute bottom-6 left-8 z-20 pointer-events-auto">
-      <div className="bg-[#16161a]/80 backdrop-blur-xl border border-[#2c2c30] rounded-full px-4 py-2 flex items-center gap-4 shadow-xl">
-        <div className="flex flex-col gap-1 min-w-[120px]">
+    <div className="absolute bottom-6 left-6 z-20 pointer-events-auto">
+      <div className="bg-[#16161a]/80 backdrop-blur-xl border border-[#2c2c30] rounded-full px-3 py-1.5 flex items-center gap-3 shadow-xl">
+        <div className="flex flex-col gap-0.5 min-w-[70px]">
           <div className="flex items-center justify-between">
-            <span className="text-gray-300 text-[10px] font-semibold tracking-wide uppercase truncate max-w-[90px]">{((selectedNode.data as any)?.title as string) || 'Node'} Progress</span>
-            <span className="text-gray-400 text-[10px] font-medium">{progress}%</span>
+            <span className="text-gray-300 text-[8px] font-semibold tracking-wide uppercase truncate max-w-[50px]">{statusText}</span>
+            <span className={cn("text-[8px] font-medium", status==='failed'?'text-red-400':'text-gray-400')}>{progress}%</span>
           </div>
-          <div className="w-full h-1.5 bg-[#2a2a2e] rounded-full overflow-hidden">
-            <div className="h-full bg-white rounded-full transition-all duration-500" style={{ width: `${progress}%` }} />
+          <div className="w-full h-1 bg-[#2a2a2e] rounded-full overflow-hidden">
+            <div className={cn("h-full rounded-full transition-all duration-500", colorClass)} style={{ width: `${progress}%` }} />
           </div>
         </div>
-        <div className="w-px h-6 bg-[#3c3c40]" />
-        <button className="text-xs font-semibold text-black bg-[#2c2c30] text-gray-300 hover:text-white hover:bg-[#3c3c40] transition-colors px-3 py-1.5 rounded-full tracking-wide">
-          Details
-        </button>
       </div>
     </div>
   );
